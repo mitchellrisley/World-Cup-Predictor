@@ -184,3 +184,4 @@ export default function BracketView({ rounds }) {
   margin: "0 auto",
   fontFamily: "sans-serif"
 }
+[ Matches ] [ Standings ] [ Bracket ] [ Leaderboard ]
