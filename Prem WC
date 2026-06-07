@@ -1,0 +1,186 @@
+/app
+  /group/[code]/page.js
+  /components/
+    MatchCard.js
+    GroupTable.js
+    Leaderboard.js
+    BracketView.js
+/lib
+  supabase.js
+  standings.js
+  knockout.js
+  scoring.js
+/data
+  teams.js
+  generateMatches.js
+  thirdPlaceMappings.js
+export const groups = {
+  A: ["USA", "Japan", "Brazil", "Serbia"],
+  B: ["France", "Mexico", "England", "Canada"],
+  C: ["Spain", "Germany", "Morocco", "Chile"],
+  D: ["Argentina", "Netherlands", "Nigeria", "Korea"],
+  E: ["Portugal", "USA2", "Ghana", "Uruguay"],
+  F: ["Italy", "Croatia", "Colombia", "Peru"],
+  G: ["Belgium", "Denmark", "Senegal", "Iran"],
+  H: ["Switzerland", "Poland", "Japan2", "Australia"],
+  I: ["Sweden", "Turkey", "Egypt", "Ecuador"],
+  J: ["Austria", "Ukraine", "Qatar", "Panama"],
+  K: ["Norway", "Scotland", "Cameroon", "Algeria"],
+  L: ["Czech", "Greece", "Saudi", "Costa Rica"],
+};
+export function generateGroupMatches(groups) {
+  let matches = [];
+  let id = 1;
+
+  Object.entries(groups).forEach(([group, teams]) => {
+    for (let i = 0; i < teams.length; i++) {
+      for (let j = i + 1; j < teams.length; j++) {
+        matches.push({
+          id: id++,
+          group,
+          home: teams[i],
+          away: teams[j],
+          stage: "group",
+        });
+      }
+    }
+  });
+
+  return matches;
+}
+export function buildStandings(matches) {
+  const table = {};
+
+  matches.forEach((m) => {
+    if (m.home_score == null) return;
+
+    [m.home, m.away].forEach((t) => {
+      if (!table[t]) {
+        table[t] = {
+          team: t,
+          pts: 0,
+          gf: 0,
+          ga: 0,
+          gd: 0,
+        };
+      }
+    });
+
+    table[m.home].gf += m.home_score;
+    table[m.home].ga += m.away_score;
+
+    table[m.away].gf += m.away_score;
+    table[m.away].ga += m.home_score;
+
+    if (m.home_score > m.away_score) table[m.home].pts += 3;
+    else if (m.away_score > m.home_score) table[m.away].pts += 3;
+    else {
+      table[m.home].pts += 1;
+      table[m.away].pts += 1;
+    }
+  });
+
+  Object.values(table).forEach((t) => {
+    t.gd = t.gf - t.ga;
+  });
+
+  return Object.values(table).sort((a, b) => {
+    if (b.pts !== a.pts) return b.pts - a.pts;
+    if (b.gd !== a.gd) return b.gd - a.gd;
+    return b.gf - a.gf;
+  });
+}export const thirdPlaceMap = {
+  // Example combinations
+  "ABCD": ["A3", "B3", "C3", "D3"],
+  "ABCE": ["A3", "B3", "C3", "E3"],
+
+  // Fallback dynamic handling
+};
+export function getQualifiedTeams(groups) {
+  const first = [];
+  const second = [];
+  const third = [];
+
+  Object.entries(groups).forEach(([g, table]) => {
+    first.push({ ...table[0], group: g });
+    second.push({ ...table[1], group: g });
+    third.push({ ...table[2], group: g });
+  });
+
+  const bestThirds = third
+    .sort((a, b) => b.pts - a.pts || b.gd - a.gd)
+    .slice(0, 8);
+
+  return { first, second, bestThirds };
+}
+export function generateRoundOf32(qualified) {
+  const { first, second, bestThirds } = qualified;
+
+  return [
+    { home: first[0], away: bestThirds[0] },
+    { home: second[0], away: second[1] },
+    // continue mapping...
+  ];
+}
+export function calculateLeaderboard(users, predictions, results) {
+  return users.map((u) => {
+    let points = 0;
+
+    predictions
+      .filter((p) => p.user_id === u.id)
+      .forEach((p) => {
+        const r = results.find((r) => r.match_id === p.match_id);
+        if (!r) return;
+
+        if (p.home_score === r.home_score &&
+            p.away_score === r.away_score) {
+          points += 3;
+        } else {
+          const predWinner =
+            p.home_score > p.away_score ? "H" :
+            p.home_score < p.away_score ? "A" : "D";
+
+          const realWinner =
+            r.home_score > r.away_score ? "H" :
+            r.home_score < r.away_score ? "A" : "D";
+
+          if (predWinner === realWinner) points += 1;
+        }
+      });
+
+    return { ...u, points };
+  });
+}
+export default function BracketView({ rounds }) {
+  return (
+    <div style={{
+      display: "flex",
+      overflowX: "auto",
+      gap: 40,
+      padding: 20
+    }}>
+      {rounds.map((round, i) => (
+        <div key={i}>
+          <h3>{round.name}</h3>
+
+          {round.matches.map((m, idx) => (
+            <div key={idx} style={{
+              border: "1px solid #ccc",
+              padding: 10,
+              marginBottom: 10,
+              borderRadius: 8
+            }}>
+              <div>{m.home?.team || m.home}</div>
+              <div>{m.away?.team || m.away}</div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+<div style={{
+  maxWidth: 1200,
+  margin: "0 auto",
+  fontFamily: "sans-serif"
+}
